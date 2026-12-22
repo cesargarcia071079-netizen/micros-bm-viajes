@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f2942" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="B&amp;M Viajes" />
+  <meta name="description" content="Sistema de administración de viajes, excursiones, ingresos, gastos y resumen mensual para Micros B&M Viajes." />
+  <title>Micros B&amp;M Viajes — Administración</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/>
+            <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/>
+            <circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">Micros B&amp;M Viajes</div>
+          <p class="brand-subtitle">Administración · ARS</p>
+        </div>
+      </div>
+      <div class="topbar-badge" id="sync-status-badge" title="Almacenamiento actual">
+        <span class="topbar-badge-dot"></span>
+        <span>Modo local</span>
+      </div>
+    </header>
+
+    <!-- Desktop Sidebar -->
+    <aside class="desktop-sidebar" aria-label="Navegación principal">
+      <div>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/>
+              <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/>
+              <circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">Micros B&amp;M Viajes</div>
+            <p class="brand-subtitle">Gestión de flota y finanzas</p>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button type="button" class="sidebar-btn is-active" data-nav="resumen" id="desktop-nav-resumen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>Resumen mensual</span>
+          </button>
+          <button type="button" class="sidebar-btn" data-nav="viajes" id="desktop-nav-viajes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+            <span>Viajes y excursiones</span>
+          </button>
+          <button type="button" class="sidebar-btn" data-nav="respaldo" id="desktop-nav-respaldo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Respaldo y datos</span>
+          </button>
+          <button type="button" class="sidebar-btn sidebar-btn-primary" data-nav="nuevo" id="desktop-nav-nuevo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Registrar servicio</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div>Moneda: <strong>Pesos Argentinos (ARS)</strong></div>
+        <div style="margin-top:4px;">Persistencia local y respaldo JSON/CSV</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <div id="demo-banner" class="demo-banner" hidden>
+        <span>Mostrando viajes de ejemplo para que pruebes el sistema.</span>
+        <div class="demo-banner-actions">
+          <button type="button" class="btn-link-inline" id="btn-clear-demo-inline">Empezar en cero</button>
+        </div>
+      </div>
+
+      <div id="save-success-banner" class="form-alert form-alert-success" role="status" hidden>
+        <span id="save-success-text"></span>
+        <button type="button" class="btn-link-inline" id="btn-close-success" aria-label="Cerrar aviso">Cerrar</button>
+      </div>
+
+      <!-- VIEW 1: RESUMEN MENSUAL -->
+      <section class="view is-active" id="view-resumen" aria-labelledby="heading-resumen">
+        <div class="section-header">
+          <div>
+            <h1 class="page-title" id="heading-resumen">Resumen mensual</h1>
+            <p class="section-subtitle">Ingresos reales, pendientes y ganancia neta en ARS</p>
+          </div>
+        </div>
+
+        <div class="month-bar" role="region" aria-label="Selector de período">
+          <button type="button" class="month-nav-btn" id="btn-prev-month" aria-label="Mes anterior">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="month-center">
+            <span class="month-label" id="current-month-label">Diciembre 2026</span>
+            <button type="button" class="month-mode-btn" id="btn-toggle-all-months">Ver todo</button>
+          </div>
+          <button type="button" class="month-nav-btn" id="btn-next-month" aria-label="Mes siguiente">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <!-- Hero Card: Net Profit & Real Cash -->
+        <div class="hero-profit">
+          <div class="hero-top">
+            <div>
+              <div class="hero-kicker">Ganancia neta del período</div>
+              <div class="hero-amount tabular" id="kpi-net-profit">$ 0</div>
+              <div style="font-size:12.5px; color:#cbd5e1;" id="kpi-trip-count">0 servicios registrados</div>
+            </div>
+            <div class="hero-margin-pill tabular" id="kpi-margin-pill">0% margen</div>
+          </div>
+
+          <div class="hero-subgrid">
+            <div>
+              <div class="hero-submetric-label">Saldo real en caja (Cobrado − Gastos)</div>
+              <div class="hero-submetric-val tabular" id="kpi-cash-balance">$ 0</div>
+            </div>
+            <div>
+              <div class="hero-submetric-label">Total facturado (Cobrado + Pendiente)</div>
+              <div class="hero-submetric-val tabular" id="kpi-total-billed">$ 0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 KPI Cards -->
+        <div class="kpi-grid">
+          <button type="button" class="kpi-card kpi-card-clickable" id="kpi-card-cobrado">
+            <div class="kpi-head">
+              <span class="kpi-label">Ingresó realmente</span>
+              <span class="kpi-dot kpi-dot-green"></span>
+            </div>
+            <div class="kpi-value kpi-value-green tabular" id="kpi-collected">$ 0</div>
+            <div class="kpi-foot" id="kpi-collected-count">0 servicios cobrados</div>
+          </button>
+
+          <button type="button" class="kpi-card kpi-card-clickable" id="kpi-card-pendiente">
+            <div class="kpi-head">
+              <span class="kpi-label">Pendiente de cobro</span>
+              <span class="kpi-dot kpi-dot-amber"></span>
+            </div>
+            <div class="kpi-value kpi-value-amber tabular" id="kpi-pending">$ 0</div>
+            <div class="kpi-foot" id="kpi-pending-count">0 servicios por cobrar</div>
+          </button>
+
+          <div class="kpi-card kpi-full">
+            <div class="kpi-head">
+              <span class="kpi-label">Gastos totales</span>
+              <span class="kpi-dot kpi-dot-red"></span>
+            </div>
+            <div class="kpi-value kpi-value-red tabular" id="kpi-expenses">$ 0</div>
+            <div class="kpi-foot" id="kpi-expenses-share">Combustible, peajes, choferes y otros</div>
+          </div>
+        </div>
+
+        <!-- Expense Breakdown Card -->
+        <div class="card">
+          <div class="section-header" style="margin-bottom:4px;">
+            <h2 class="section-title">Desglose de gastos</h2>
+            <span class="tabular" style="font-size:13px; font-weight:700; color:var(--text-secondary);" id="breakdown-total-label">$ 0</span>
+          </div>
+          <div class="expense-bar" id="expense-bar" aria-label="Distribución de gastos"></div>
+          <div class="expense-list" id="expense-breakdown-list"></div>
+        </div>
+
+        <!-- Pending Trips Quick Action Section -->
+        <div class="card stack-gap" id="summary-pending-card" hidden>
+          <div class="section-header" style="margin-bottom:10px;">
+            <div>
+              <h2 class="section-title">Pendientes de cobro</h2>
+              <p class="section-subtitle">Tocá “Marcar cobrado” apenas ingrese el pago</p>
+            </div>
+          </div>
+          <div class="trip-list" id="summary-pending-list"></div>
+        </div>
+
+        <!-- Recent Trips of Selected Period -->
+        <div class="card stack-gap">
+          <div class="section-header" style="margin-bottom:10px;">
+            <div>
+              <h2 class="section-title">Servicios del período</h2>
+              <p class="section-subtitle" id="summary-trips-subtitle">Tocá un viaje para ver detalle o editar</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-see-all-trips">Ver todos</button>
+          </div>
+          <div class="trip-list" id="summary-trips-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: VIAJES Y EXCURSIONES -->
+      <section class="view" id="view-viajes" aria-labelledby="heading-viajes">
+        <div class="section-header">
+          <div>
+            <h2 class="page-title" id="heading-viajes">Viajes y excursiones</h2>
+            <p class="section-subtitle" id="viajes-count-subtitle">0 servicios</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-viajes-new">+ Nuevo</button>
+        </div>
+
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="search-trips-input" class="search-input" placeholder="Buscar por destino, cliente, chofer, patente o interno..." />
+        </div>
+
+        <div class="filter-pills" role="tablist" aria-label="Filtros de viajes">
+          <button type="button" class="pill-btn is-active" data-filter="todos" id="filter-todos">Todos</button>
+          <button type="button" class="pill-btn" data-filter="pendiente" id="filter-pendiente">Pendientes</button>
+          <button type="button" class="pill-btn" data-filter="cobrado" id="filter-cobrado">Cobrados</button>
+          <button type="button" class="pill-btn" data-filter="viaje" id="filter-viaje">Viajes</button>
+          <button type="button" class="pill-btn" data-filter="excursion" id="filter-excursion">Excursiones</button>
+        </div>
+
+        <div class="trip-list" id="all-trips-list"></div>
+      </section>
+
+      <!-- VIEW 3: NUEVO / EDITAR SERVICIO -->
+      <section class="view" id="view-nuevo" aria-labelledby="heading-form">
+        <div class="section-header">
+          <div>
+            <h2 class="page-title" id="heading-form">Registrar servicio</h2>
+            <p class="section-subtitle" id="form-subtitle">Completá los datos del viaje o excursión</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-form">Cancelar</button>
+        </div>
+
+        <form id="trip-form" class="card form-grid" novalidate>
+          <input type="hidden" id="field-id" />
+
+          <div class="form-row-2">
+            <div class="field">
+              <span class="field-label">Tipo de servicio</span>
+              <div class="segmented" role="radiogroup" aria-label="Tipo de servicio">
+                <button type="button" class="seg-btn is-selected" data-tipo="viaje" id="btn-tipo-viaje">Viaje</button>
+                <button type="button" class="seg-btn" data-tipo="excursion" id="btn-tipo-excursion">Excursión</button>
+              </div>
+              <input type="hidden" id="field-tipo" value="viaje" />
+            </div>
+
+            <div class="field">
+              <span class="field-label">Estado de cobro</span>
+              <div class="segmented" role="radiogroup" aria-label="Estado de cobro">
+                <button type="button" class="seg-btn is-selected-green" data-estado="cobrado" id="btn-estado-cobrado">Cobrado</button>
+                <button type="button" class="seg-btn" data-estado="pendiente" id="btn-estado-pendiente">Pendiente</button>
+              </div>
+              <input type="hidden" id="field-estado" value="cobrado" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label class="field-label" for="field-fecha">
+                <span>Fecha</span>
+                <span class="field-required">* Obligatorio</span>
+              </label>
+              <input type="date" id="field-fecha" class="input" required />
+            </div>
+            <div class="field">
+              <label class="field-label" for="field-chofer">
+                <span>Chofer</span>
+                <span class="field-optional">Opcional</span>
+              </label>
+              <input type="text" id="field-chofer" class="input" placeholder="Nombre del chofer" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="field-destino">
+              <span>Destino o recorrido</span>
+              <span class="field-required">* Obligatorio</span>
+            </label>
+            <input type="text" id="field-destino" class="input" placeholder="Ej. Excursión a Tigre / Traslado Ezeiza" required autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="field-cliente">
+              <span>Cliente o grupo</span>
+              <span class="field-optional">Opcional</span>
+            </label>
+            <input type="text" id="field-cliente" class="input" placeholder="Ej. Escuela San Martín / Empresa Sur" autocomplete="off" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label class="field-label" for="field-patente">
+                <span>Patente</span>
+                <span class="field-optional">Opcional</span>
+              </label>
+              <input type="text" id="field-patente" class="input" placeholder="Ej. AF 482 KL" style="text-transform:uppercase;" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="field-interno">
+                <span>Interno</span>
+                <span class="field-optional">Opcional</span>
+              </label>
+              <input type="text" id="field-interno" class="input" placeholder="Ej. Int. 14" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="form-section-heading">Ingreso del servicio (ARS)</div>
+
+          <div class="field">
+            <label class="field-label" for="field-ingreso">
+              <span>Monto del viaje / excursión</span>
+              <span class="field-required">* Obligatorio</span>
+            </label>
+            <div class="money-input-wrap">
+              <span class="money-prefix">$</span>
+              <input type="text" id="field-ingreso" class="input" inputmode="decimal" placeholder="Ej. 500000" autocomplete="off" required />
+            </div>
+          </div>
+
+          <div class="form-section-heading">Gastos del servicio (ARS) — opcionales si son $ 0</div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label class="field-label" for="field-combustible">Combustible</label>
+              <div class="money-input-wrap">
+                <span class="money-prefix">$</span>
+                <input type="text" id="field-combustible" class="input" inputmode="decimal" placeholder="0" autocomplete="off" />
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="field-peajes">Peajes</label>
+              <div class="money-input-wrap">
+                <span class="money-prefix">$</span>
+                <input type="text" id="field-peajes" class="input" inputmode="decimal" placeholder="0" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label class="field-label" for="field-choferes-gasto">Choferes</label>
+              <div class="money-input-wrap">
+                <span class="money-prefix">$</span>
+                <input type="text" id="field-choferes-gasto" class="input" inputmode="decimal" placeholder="0" autocomplete="off" />
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="field-otros-gastos">Otros gastos</label>
+              <div class="money-input-wrap">
+                <span class="money-prefix">$</span>
+                <input type="text" id="field-otros-gastos" class="input" inputmode="decimal" placeholder="0" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="field-notas">
+              <span>Notas / detalle de otros gastos</span>
+              <span class="field-optional">Opcional</span>
+            </label>
+            <textarea id="field-notas" class="textarea" placeholder="Ej. Estacionamiento en terminal, viáticos, lavado..."></textarea>
+          </div>
+
+          <!-- Live Calculation Box -->
+          <div class="live-calc-box" aria-live="polite">
+            <div>
+              <div class="live-calc-label">Ingreso</div>
+              <div class="live-calc-val tabular" id="calc-ingreso">$ 0</div>
+            </div>
+            <div>
+              <div class="live-calc-label">Total gastos</div>
+              <div class="live-calc-val tabular" id="calc-gastos">$ 0</div>
+            </div>
+            <div>
+              <div class="live-calc-label">Ganancia neta</div>
+              <div class="live-calc-val is-profit tabular" id="calc-ganancia">$ 0</div>
+            </div>
+          </div>
+
+          <div id="form-error-banner" class="form-alert form-alert-error" role="alert" hidden></div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary btn-block" id="btn-submit-trip">Guardar servicio</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- VIEW 4: RESPALDO Y DATOS -->
+      <section class="view" id="view-respaldo" aria-labelledby="heading-respaldo">
+        <div class="section-header">
+          <div>
+            <h2 class="page-title" id="heading-respaldo">Respaldo y datos</h2>
+            <p class="section-subtitle">Persistencia local y copia de seguridad</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="section-title">Estado del almacenamiento</h3>
+          <div class="info-callout" style="margin-top:10px;">
+            <p id="storage-engines-status" style="margin:0 0 8px;"><strong>Verificando almacenamiento local...</strong></p>
+            <p style="margin:0;">Tus cambios se guardan automáticamente en el dispositivo (<strong>localStorage</strong> e <strong>IndexedDB</strong>) y se conservan al cerrar la aplicación. Además podés descargar en cualquier momento tu copia de seguridad <strong>.json</strong> o planilla <strong>.csv</strong>.</p>
+          </div>
+
+          <div class="backup-actions-grid">
+            <button type="button" class="btn btn-success" id="btn-install-pwa" hidden>
+              Instalar en pantalla de inicio (Android)
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-export-csv">
+              Exportar planilla (CSV / Excel)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-json">
+              Descargar copia de seguridad (.json)
+            </button>
+            <label class="btn btn-secondary" for="input-import-json" style="cursor:pointer;">
+              Restaurar archivo (.json)
+              <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+            </label>
+            <button type="button" class="btn btn-secondary" id="btn-load-demo">
+              Cargar viajes de ejemplo
+            </button>
+          </div>
+
+          <details style="margin-top:14px;">
+            <summary style="cursor:pointer; font-size:13px; font-weight:700; color:var(--brand-primary);">
+              Copiar o restaurar respaldo mediante texto JSON
+            </summary>
+            <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-json-text">Copiar respaldo JSON al portapapeles</button>
+              <textarea id="input-import-json-text" class="textarea" placeholder='Pegá acá el contenido del respaldo JSON ({"trips": [...]})'></textarea>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-import-json-text">Restaurar desde texto JSON</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="card stack-gap">
+          <h3 class="section-title">Limpieza de datos locales</h3>
+          <p class="section-subtitle" style="margin-bottom:12px;">Si probaste el sistema con datos de ejemplo y querés empezar a cargar los viajes reales de Micros B&amp;M Viajes.</p>
+          <button type="button" class="btn btn-danger-outline" id="btn-clear-all-data">Borrar todos los viajes locales</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Navegación móvil">
+      <button type="button" class="nav-btn is-active" data-nav="resumen" id="mobile-nav-resumen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>Resumen</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="viajes" id="mobile-nav-viajes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+        <span>Viajes</span>
+      </button>
+      <button type="button" class="nav-btn nav-btn-primary" data-nav="nuevo" id="mobile-nav-nuevo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Nuevo</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="respaldo" id="mobile-nav-respaldo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Respaldo</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Trip Detail Modal -->
+  <div class="modal-backdrop" id="trip-detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <div class="trip-badges" id="detail-badges" style="margin-bottom:6px;"></div>
+          <h3 class="page-title" id="detail-modal-title" style="font-size:18px;">Detalle del servicio</h3>
+          <p class="section-subtitle" id="detail-modal-date"></p>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-detail" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="detail-grid" id="detail-meta-grid"></div>
+
+      <div class="card" style="padding:14px; background:var(--bg-surface-subtle);">
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+          <span style="font-weight:700; color:var(--text-secondary);">Ingreso del servicio</span>
+          <strong class="tabular" id="detail-ingreso">$ 0</strong>
+        </div>
+        <div style="border-top:1px solid var(--border-subtle); padding-top:8px; display:flex; flex-direction:column; gap:5px; font-size:13.5px;">
+          <div style="display:flex; justify-content:space-between;"><span>Combustible</span><span class="tabular" id="detail-combustible">$ 0</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>Peajes</span><span class="tabular" id="detail-peajes">$ 0</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>Choferes</span><span class="tabular" id="detail-choferes">$ 0</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>Otros gastos</span><span class="tabular" id="detail-otros">$ 0</span></div>
+          <div style="display:flex; justify-content:space-between; font-weight:700; padding-top:6px; border-top:1px dashed var(--border-strong);">
+            <span>Total gastos</span>
+            <span class="tabular" id="detail-total-gastos">$ 0</span>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:10px; border-top:1px solid var(--border-strong);">
+          <span style="font-weight:800;">Ganancia neta</span>
+          <strong class="tabular" style="font-size:18px;" id="detail-ganancia">$ 0</strong>
+        </div>
+      </div>
+
+      <div id="detail-notas-box" class="info-callout" style="margin-top:12px;" hidden></div>
+
+      <button type="button" class="btn btn-success btn-block" id="btn-detail-toggle-estado" style="margin-top:14px;">
+        Marcar como cobrado
+      </button>
+
+      <div class="detail-actions">
+        <button type="button" class="btn btn-secondary" id="btn-detail-edit">Editar servicio</button>
+        <button type="button" class="btn btn-danger-outline" id="btn-detail-delete">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal -->
+  <div class="modal-backdrop" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-sheet" style="max-width:420px;">
+      <div class="modal-header" style="margin-bottom:8px;">
+        <h3 class="page-title" id="confirm-modal-title" style="font-size:17px;">Confirmar acción</h3>
+        <button type="button" class="modal-close" id="btn-confirm-close" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="confirm-modal-message" class="section-subtitle" style="margin-bottom:18px; font-size:14px; color:var(--text-secondary);"></p>
+      <div class="detail-actions" style="margin-top:0;">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-cancel">Cancelar</button>
+        <button type="button" class="btn btn-danger-outline" id="btn-confirm-ok">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
