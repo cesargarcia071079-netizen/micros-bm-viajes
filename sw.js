@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bm-viajes-pwa-v1';
+const CACHE_NAME = 'bm-viajes-pwa-v2';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -11,7 +11,10 @@ const APP_SHELL_ASSETS = [
   './icon-maskable-512.png',
   './js/app.js',
   './js/store.js',
+  './js/firebase.js',
+  './js/firebase-config.js',
   './js/formatters.js',
+  './backups/viajes-demo-originales.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,14 +46,15 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Nunca interceptar llamadas externas (Firebase Auth, Firestore, gstatic)
   if (url.origin !== self.location.origin) return;
 
-  // Nunca cachear llamadas de datos del servidor (/api/* o /healthz)
+  // Nunca cachear llamadas de datos dinámicos
   if (url.pathname.includes('/api/') || url.pathname.endsWith('/healthz')) {
     return;
   }
 
-  // Network-first con respaldo en caché para funcionar sin conexión en Android
+  // Network-first con respaldo en caché para funcionar como PWA en Android
   event.respondWith(
     fetch(request)
       .then((response) => {

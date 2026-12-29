@@ -1,0 +1,97 @@
+{
+  "app": "Micros B&M Viajes",
+  "backupType": "demo_originales_respaldo",
+  "description": "Respaldo de los 4 viajes originales de demostración conservados antes de migrar a Firebase Firestore. Separados definitivamente de los viajes reales.",
+  "currency": "ARS",
+  "createdAt": "2026-12-28T23:42:00.000Z",
+  "trips": [
+    {
+      "id": "demo-1",
+      "fecha": "2026-12-04",
+      "tipo": "excursion",
+      "destino": "Excursión Tigre y Delta (día completo)",
+      "cliente": "Colegio San Martín - 6° Año",
+      "chofer": "Carlos Gómez",
+      "patente": "AF 482 KL",
+      "interno": "Int. 14",
+      "estadoCobro": "cobrado",
+      "ingreso": 680000,
+      "gastos": {
+        "combustible": 145000,
+        "peajes": 28500,
+        "choferes": 120000,
+        "otros": 18000
+      },
+      "notas": "Estacionamiento en Puerto de Frutos incluido en otros gastos.",
+      "isDemo": true,
+      "createdAt": 1797464520000,
+      "updatedAt": 1797464520000
+    },
+    {
+      "id": "demo-2",
+      "fecha": "2026-12-09",
+      "tipo": "viaje",
+      "destino": "Traslado Aeropuerto Ezeiza ida y vuelta",
+      "cliente": "Grupo Corporativo Sur S.A.",
+      "chofer": "Martín Pereyra",
+      "patente": "AE 910 RT",
+      "interno": "Int. 08",
+      "estadoCobro": "cobrado",
+      "ingreso": 420000,
+      "gastos": {
+        "combustible": 82000,
+        "peajes": 24000,
+        "choferes": 85000,
+        "otros": 12000
+      },
+      "notas": "Espera de 1 hora en terminal A.",
+      "isDemo": true,
+      "createdAt": 1797810120000,
+      "updatedAt": 1797810120000
+    },
+    {
+      "id": "demo-3",
+      "fecha": "2026-12-14",
+      "tipo": "excursion",
+      "destino": "Excursión Mar del Plata (fin de semana)",
+      "cliente": "Centro de Jubilados La Unión",
+      "chofer": "Diego Fernández",
+      "patente": "AG 115 MN",
+      "interno": "Int. 21",
+      "estadoCobro": "pendiente",
+      "ingreso": 1350000,
+      "gastos": {
+        "combustible": 390000,
+        "peajes": 64000,
+        "choferes": 260000,
+        "otros": 55000
+      },
+      "notas": "Viáticos y cochera del micro en destino. Saldo a cobrar el viernes.",
+      "isDemo": true,
+      "createdAt": 1798155720000,
+      "updatedAt": 1798155720000
+    },
+    {
+      "id": "demo-4",
+      "fecha": "2026-12-18",
+      "tipo": "viaje",
+      "destino": "Traslado Club Atlético — Torneo Regional",
+      "cliente": "Club Atlético Belgrano Juveniles",
+      "chofer": "Carlos Gómez",
+      "patente": "AF 482 KL",
+      "interno": "Int. 14",
+      "estadoCobro": "pendiente",
+      "ingreso": 510000,
+      "gastos": {
+        "combustible": 118000,
+        "peajes": 19500,
+        "choferes": 95000,
+        "otros": 10000
+      },
+      "notas": "Transferencia pendiente de tesorería del club.",
+      "isDemo": true,
+      "createdAt": 1798328520000,
+      "updatedAt": 1798328520000
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "Trip": {
+      "title": "Trip",
+      "description": "Real administrative trip or excursion record for Micros B&M Viajes in ARS.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique trip identifier matching the Firestore document ID (never demo-*).",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authorized owner account.",
+          "maxLength": 128
+        },
+        "fecha": {
+          "type": "string",
+          "description": "Trip date in ISO YYYY-MM-DD format.",
+          "maxLength": 10,
+          "pattern": "^(19|20)\\d{2}-\\d{2}-\\d{2}$"
+        },
+        "tipo": {
+          "type": "string",
+          "description": "Service type: viaje or excursion.",
+          "enum": ["viaje", "excursion"]
+        },
+        "destino": {
+          "type": "string",
+          "description": "Trip destination or itinerary.",
+          "maxLength": 200
+        },
+        "cliente": {
+          "type": "string",
+          "description": "Client or group name (optional, empty string when omitted).",
+          "maxLength": 200
+        },
+        "chofer": {
+          "type": "string",
+          "description": "Driver name (optional, empty string when omitted).",
+          "maxLength": 120
+        },
+        "patente": {
+          "type": "string",
+          "description": "Vehicle license plate (optional, empty string when omitted).",
+          "maxLength": 32
+        },
+        "interno": {
+          "type": "string",
+          "description": "Internal bus fleet number (optional, empty string when omitted).",
+          "maxLength": 32
+        },
+        "estadoCobro": {
+          "type": "string",
+          "description": "Collection status: cobrado or pendiente.",
+          "enum": ["cobrado", "pendiente"]
+        },
+        "ingreso": {
+          "type": "number",
+          "description": "Trip revenue in ARS (>= 0)."
+        },
+        "gastos": {
+          "type": "object",
+          "description": "Expense breakdown in ARS.",
+          "properties": {
+            "combustible": { "type": "number" },
+            "peajes": { "type": "number" },
+            "choferes": { "type": "number" },
+            "otros": { "type": "number" }
+          },
+          "required": ["combustible", "peajes", "choferes", "otros"]
+        },
+        "notas": {
+          "type": "string",
+          "description": "Optional notes and expense details.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Immutable creation timestamp in epoch milliseconds."
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Last modification timestamp in epoch milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "fecha",
+        "tipo",
+        "destino",
+        "cliente",
+        "chofer",
+        "patente",
+        "interno",
+        "estadoCobro",
+        "ingreso",
+        "gastos",
+        "notas",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/trips/{tripId}": {
+      "schema": "Trip",
+      "description": "Private owner-only collection of real trips and excursions for Micros B&M Viajes."
+    }
+  }
+}

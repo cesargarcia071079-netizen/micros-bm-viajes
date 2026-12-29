@@ -1,0 +1,153 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection trips (ID: ^[a-zA-Z0-9_-]+$, size 1..128, never ^demo-.*) -> fields:
+//   id: string (required, immutable, == tripId, size 1..128)
+//   ownerId: string (required, immutable, == request.auth.uid, size 1..128)
+//   fecha: string (required, YYYY-MM-DD, size 10)
+//   tipo: string (required, 'viaje' | 'excursion')
+//   destino: string (required, size 1..200)
+//   cliente: string (required, size 0..200)
+//   chofer: string (required, size 0..120)
+//   patente: string (required, size 0..32)
+//   interno: string (required, size 0..32)
+//   estadoCobro: string (required, 'cobrado' | 'pendiente')
+//   ingreso: number (required, >= 0, <= 1000000000000)
+//   gastos: map (required, exact keys combustible/peajes/choferes/otros, each number 0..1000000000000)
+//   notas: string (required, size 0..2000)
+//   createdAt: number (required, immutable, > 0, <= 4102444800000)
+//   updatedAt: number (required, >= createdAt, non-decreasing on update, <= 4102444800000)
+//
+// Access Matrix:
+// Collection trips ->
+//   get: authorized verified owner (cesargarcia071079@gmail.com) and (doc absent or resource.data.ownerId == request.auth.uid)
+//   list: authorized verified owner (cesargarcia071079@gmail.com) and resource.data.ownerId == request.auth.uid
+//   create: authorized verified owner with request.resource.data.ownerId == request.auth.uid and strict isValidTrip
+//   update: authorized verified owner owning resource.data.ownerId -> mutable fields: fecha, tipo, destino, cliente, chofer, patente, interno, estadoCobro, ingreso, gastos, notas, updatedAt (id, ownerId, createdAt immutable)
+//   delete: authorized verified owner owning resource.data.ownerId
+// All other paths -> denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedOwner() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email == 'cesargarcia071079@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isTripOwner(ownerId) {
+      return isAuthorizedOwner() && request.auth.uid == ownerId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonNegativeMoney(val) {
+      return val is number && val >= 0 && val <= 1000000000000;
+    }
+
+    function isValidTripId(tripId) {
+      return tripId is string
+        && tripId.size() >= 1
+        && tripId.size() <= 128
+        && tripId.matches('^[a-zA-Z0-9_-]+$')
+        && !tripId.lower().matches('^demo-.*');
+    }
+
+    function isValidGastos(gastos) {
+      return gastos is map
+        && gastos.keys().hasAll(['combustible', 'peajes', 'choferes', 'otros'])
+        && gastos.keys().hasOnly(['combustible', 'peajes', 'choferes', 'otros'])
+        && isNonNegativeMoney(gastos.combustible)
+        && isNonNegativeMoney(gastos.peajes)
+        && isNonNegativeMoney(gastos.choferes)
+        && isNonNegativeMoney(gastos.otros);
+    }
+
+    function isValidTrip(data, tripId) {
+      return hasRequiredFields(data, [
+          'id', 'ownerId', 'fecha', 'tipo', 'destino', 'cliente', 'chofer',
+          'patente', 'interno', 'estadoCobro', 'ingreso', 'gastos', 'notas',
+          'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id', 'ownerId', 'fecha', 'tipo', 'destino', 'cliente', 'chofer',
+          'patente', 'interno', 'estadoCobro', 'ingreso', 'gastos', 'notas',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidTripId(tripId)
+        && data.id is string
+        && data.id == tripId
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.fecha is string
+        && data.fecha.size() == 10
+        && data.fecha.matches('^(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$')
+        && data.tipo is string
+        && (data.tipo == 'viaje' || data.tipo == 'excursion')
+        && data.destino is string
+        && data.destino.trim().size() >= 1
+        && data.destino.size() <= 200
+        && data.cliente is string
+        && data.cliente.size() <= 200
+        && data.chofer is string
+        && data.chofer.size() <= 120
+        && data.patente is string
+        && data.patente.size() <= 32
+        && data.interno is string
+        && data.interno.size() <= 32
+        && data.estadoCobro is string
+        && (data.estadoCobro == 'cobrado' || data.estadoCobro == 'pendiente')
+        && isNonNegativeMoney(data.ingreso)
+        && isValidGastos(data.gastos)
+        && data.notas is string
+        && data.notas.size() <= 2000
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.createdAt <= 4102444800000
+        && data.updatedAt is number
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= 4102444800000;
+    }
+
+    match /trips/{tripId} {
+      allow get: if isAuthorizedOwner()
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+
+      allow list: if isAuthorizedOwner()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthorizedOwner()
+        && 'ownerId' in request.resource.data
+        && isTripOwner(request.resource.data.ownerId)
+        && isValidTrip(request.resource.data, tripId);
+
+      allow update: if isTripOwner(resource.data.ownerId)
+        && isValidTrip(request.resource.data, tripId)
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+      allow delete: if isTripOwner(resource.data.ownerId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -8,11 +8,13 @@ import {
   parseMoney,
   parseMoneyStrict,
 } from './formatters.js';
+import { AUTHORIZED_OWNER_EMAIL } from './firebase-config.js';
+import { getStandaloneBrowserUrl, isEmbeddedWebview } from './firebase.js';
 import {
   buildTripsCSV,
   computePeriodSummary,
   computeTripFinancials,
-  normalizeTrip,
+  generateTripId,
   parseBackupJSON,
   TripStore,
 } from './store.js';
@@ -21,6 +23,19 @@ const now = new Date();
 
 const state = {
   trips: [],
+  user: null,
+  legacyLocalTrips: [],
+  syncState: {
+    status: 'initializing',
+    message: 'Conectando con Firebase...',
+    errorDetail: null,
+    lastSyncedAt: null,
+  },
+  storageStatus: {
+    firestore: false,
+    localStorage: false,
+    indexedDB: false,
+  },
   activeView: 'resumen',
   selectedYear: now.getFullYear(),
   selectedMonth: now.getMonth(), // 0-indexed
@@ -29,6 +44,9 @@ const state = {
   activeFilter: 'todos',
   editingTripId: null,
   detailTripId: null,
+  isSaving: false,
+  showOpenInBrowserLink: isEmbeddedWebview(),
+  dismissedSyncError: false,
 };
 
 let toastTimer = null;
@@ -46,7 +64,7 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.remove('is-visible');
-  }, 3200);
+  }, 3600);
 }
 
 function showSuccessBanner(message) {
@@ -58,7 +76,21 @@ function showSuccessBanner(message) {
   clearTimeout(successBannerTimer);
   successBannerTimer = setTimeout(() => {
     banner.hidden = true;
-  }, 7000);
+  }, 7500);
+}
+
+function showSyncErrorBanner(message) {
+  const banner = $('sync-error-banner');
+  const text = $('sync-error-text');
+  if (!banner || !text) return;
+  state.dismissedSyncError = false;
+  text.textContent = message;
+  banner.hidden = false;
+}
+
+function hideSyncErrorBanner() {
+  const banner = $('sync-error-banner');
+  if (banner) banner.hidden = true;
 }
 
 function clearFormErrors() {
@@ -67,8 +99,15 @@ function clearFormErrors() {
     errEl.hidden = true;
     errEl.textContent = '';
   }
-  ['field-fecha', 'field-destino', 'field-ingreso', 'field-combustible', 'field-peajes', 'field-choferes-gasto', 'field-otros-gastos']
-    .forEach((id) => $(id)?.classList.remove('is-invalid'));
+  [
+    'field-fecha',
+    'field-destino',
+    'field-ingreso',
+    'field-combustible',
+    'field-peajes',
+    'field-choferes-gasto',
+    'field-otros-gastos',
+  ].forEach((id) => $(id)?.classList.remove('is-invalid'));
 }
 
 function showFormError(message, invalidIds = []) {
@@ -81,6 +120,19 @@ function showFormError(message, invalidIds = []) {
     errEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   showToast(message);
+}
+
+function formatSyncTime(epochMs) {
+  if (!epochMs) return 'Sin sincronizar aún';
+  try {
+    return new Intl.DateTimeFormat('es-AR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(epochMs));
+  } catch {
+    return new Date(epochMs).toLocaleTimeString();
+  }
 }
 
 function getPeriodTrips() {
@@ -115,6 +167,7 @@ function openFormForNew() {
   $('heading-form').textContent = 'Registrar servicio';
   $('form-subtitle').textContent = 'Completá los datos del viaje o excursión';
   $('btn-submit-trip').textContent = 'Guardar servicio';
+  $('btn-submit-trip').disabled = false;
 
   $('field-id').value = '';
   $('field-fecha').value = getTodayISO();
@@ -141,6 +194,7 @@ function openFormForEdit(trip) {
   $('heading-form').textContent = 'Editar servicio';
   $('form-subtitle').textContent = `Editando: ${trip.destino}`;
   $('btn-submit-trip').textContent = 'Guardar cambios';
+  $('btn-submit-trip').disabled = false;
 
   $('field-id').value = trip.id;
   $('field-fecha').value = trip.fecha;
@@ -350,19 +404,31 @@ function renderSummary() {
     $('summary-pending-list').innerHTML = '';
   }
 
-  // Recent trips in period
+  // Recent trips in period (NEVER auto-loads demo trips!)
   const listEl = $('summary-trips-list');
   if (periodTrips.length === 0) {
-    listEl.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-state-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    const needsAuth = !state.user || !state.user.authorized;
+    listEl.innerHTML = needsAuth
+      ? `
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Iniciá sesión para cargar tus viajes</h3>
+          <p>Tus viajes reales están protegidos en Firebase Firestore y se sincronizan únicamente con tu cuenta de propietario.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-empty-signin="true">Iniciar sesión con Google</button>
         </div>
-        <h3>Sin servicios en este período</h3>
-        <p>Registrá tu primer viaje o excursión para ver el resumen mensual y la ganancia automática.</p>
-        <button type="button" class="btn btn-primary btn-sm" data-empty-new="true">+ Registrar servicio</button>
-      </div>
-    `;
+      `
+      : `
+        <div class="empty-state">
+          <div class="empty-state-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </div>
+          <h3>Sin servicios en este período</h3>
+          <p>Registrá un viaje o excursión real para comenzar a ver tu resumen y ganancia automática.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-empty-new="true">+ Registrar servicio</button>
+        </div>
+      `;
   } else {
     listEl.innerHTML = periodTrips.slice(0, 6).map((t) => renderTripCardHTML(t)).join('');
   }
@@ -393,13 +459,22 @@ function renderAllTrips() {
 
   const listEl = $('all-trips-list');
   if (filtered.length === 0) {
-    listEl.innerHTML = `
-      <div class="empty-state">
-        <h3>No se encontraron servicios</h3>
-        <p>Probá cambiando el filtro o cargá un nuevo viaje o excursión.</p>
-        <button type="button" class="btn btn-primary btn-sm" data-empty-new="true">+ Registrar servicio</button>
-      </div>
-    `;
+    const needsAuth = !state.user || !state.user.authorized;
+    listEl.innerHTML = needsAuth
+      ? `
+        <div class="empty-state">
+          <h3>Sesión requerida</h3>
+          <p>Iniciá sesión con tu cuenta de Google para consultar y administrar tus viajes reales.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-empty-signin="true">Iniciar sesión con Google</button>
+        </div>
+      `
+      : `
+        <div class="empty-state">
+          <h3>No se encontraron servicios</h3>
+          <p>Probá cambiando el filtro o registrá un nuevo viaje o excursión.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-empty-new="true">+ Registrar servicio</button>
+        </div>
+      `;
   } else {
     listEl.innerHTML = filtered
       .map((t) => renderTripCardHTML(t, { showQuickCollect: t.estadoCobro === 'pendiente', showCardActions: true }))
@@ -459,6 +534,7 @@ function openTripDetail(tripId) {
   }
 
   const toggleBtn = $('btn-detail-toggle-estado');
+  toggleBtn.disabled = false;
   if (trip.estadoCobro === 'pendiente') {
     toggleBtn.textContent = 'Marcar como cobrado';
     toggleBtn.className = 'btn btn-success btn-block';
@@ -475,34 +551,143 @@ function closeTripDetail() {
   $('trip-detail-modal').classList.remove('is-open');
 }
 
-function renderStorageStatus() {
-  const el = $('storage-engines-status');
-  const badge = $('sync-status-badge');
-  const st = TripStore.getStorageStatus();
-  const active = [
-    st.localStorage ? 'localStorage ✓' : null,
-    st.indexedDB ? 'IndexedDB ✓' : null,
-    st.serverFile ? 'Archivo local ✓' : null,
-  ].filter(Boolean);
-  if (el) {
-    if (active.length > 0) {
-      el.innerHTML = `<strong>Almacenamiento persistente activo:</strong> ${active.join(' · ')}. Tus servicios se recuperan automáticamente al cerrar y volver a abrir (${state.trips.length} guardados).`;
+function renderSyncAndAuthUI() {
+  const { syncState, storageStatus, user, legacyLocalTrips } = state;
+
+  let dotClass = 'sync-dot-idle';
+  let badgeLabel = 'Sin sesión';
+  let syncAttr = syncState.status;
+
+  if (syncState.status === 'saved') {
+    dotClass = 'sync-dot-saved';
+    badgeLabel = 'Guardado ✓';
+  } else if (syncState.status === 'syncing' || syncState.status === 'initializing') {
+    dotClass = 'sync-dot-syncing';
+    badgeLabel = 'Sincronizando...';
+  } else if (syncState.status === 'error') {
+    dotClass = 'sync-dot-error';
+    badgeLabel = 'Error';
+  } else if (syncState.status === 'unauthorized') {
+    dotClass = 'sync-dot-error';
+    badgeLabel = 'Sin permiso';
+  }
+
+  const badgeMarkup = `<span class="topbar-badge-dot ${dotClass}"></span><span>${badgeLabel}</span>`;
+  ['sync-status-badge', 'desktop-sync-status-badge'].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.innerHTML = badgeMarkup;
+    el.dataset.syncStatus = syncAttr;
+    el.title = syncState.errorDetail || syncState.message;
+  });
+
+  // Sidebar account block
+  const sidebarEmail = $('sidebar-account-email');
+  const sidebarAuthBtn = $('btn-sidebar-auth');
+  if (sidebarEmail && sidebarAuthBtn) {
+    if (user?.authorized) {
+      sidebarEmail.textContent = user.email;
+      sidebarAuthBtn.textContent = 'Cerrar sesión';
+    } else if (user) {
+      sidebarEmail.textContent = `${user.email} (no autorizada)`;
+      sidebarAuthBtn.textContent = 'Cambiar cuenta';
     } else {
-      el.innerHTML = '<strong>Almacenamiento restringido en este navegador.</strong> Usá la copia de seguridad <strong>.json</strong> para conservar tus datos.';
+      sidebarEmail.textContent = 'Sin sesión iniciada';
+      sidebarAuthBtn.textContent = 'Iniciar sesión con Google';
     }
   }
-  if (badge) {
-    badge.innerHTML = active.length > 0
-      ? '<span class="topbar-badge-dot"></span><span>Guardado local ✓</span>'
-      : '<span class="topbar-badge-dot" style="background:#f59e0b;"></span><span>Sin persistencia</span>';
+
+  // Top auth banner
+  const authBanner = $('auth-banner');
+  const authTitle = $('auth-banner-title');
+  const authText = $('auth-banner-text');
+  const btnSignIn = $('btn-banner-signin');
+  const btnSwitch = $('btn-banner-switch-account');
+  const openLink = $('auth-open-browser-link');
+
+  if (authBanner) {
+    if (user?.authorized) {
+      authBanner.hidden = true;
+    } else if (syncState.status === 'initializing') {
+      authBanner.hidden = true;
+    } else if (user && !user.authorized) {
+      authBanner.hidden = false;
+      authBanner.classList.add('is-unauthorized');
+      authTitle.textContent = 'Cuenta no autorizada';
+      authText.textContent = `Iniciaste sesión como ${user.email || 'otra cuenta'}, pero esta aplicación solo permite acceso a ${AUTHORIZED_OWNER_EMAIL}.`;
+      btnSignIn.hidden = true;
+      btnSwitch.hidden = false;
+    } else {
+      authBanner.hidden = false;
+      authBanner.classList.remove('is-unauthorized');
+      authTitle.textContent = 'Iniciá sesión con tu cuenta propietaria';
+      authText.textContent = `Conectá tu cuenta Google (${AUTHORIZED_OWNER_EMAIL}) para guardar tus viajes verificados en Firebase Firestore y recuperarlos en cualquier dispositivo.`;
+      btnSignIn.hidden = false;
+      btnSwitch.hidden = true;
+    }
+  }
+
+  if (openLink) {
+    openLink.href = getStandaloneBrowserUrl() || './';
+    openLink.hidden = !state.showOpenInBrowserLink || Boolean(user?.authorized);
+  }
+
+  // Legacy local migration banner
+  const legacyBanner = $('legacy-migration-banner');
+  const legacyText = $('legacy-migration-text');
+  if (legacyBanner && legacyText) {
+    if (user?.authorized && legacyLocalTrips.length > 0) {
+      legacyBanner.hidden = false;
+      legacyText.textContent =
+        legacyLocalTrips.length === 1
+          ? 'Se encontró 1 viaje real guardado localmente antes de activar Firebase.'
+          : `Se encontraron ${legacyLocalTrips.length} viajes reales guardados localmente antes de activar Firebase.`;
+    } else {
+      legacyBanner.hidden = true;
+    }
+  }
+
+  // Sync error banner
+  if (syncState.status === 'error' && !state.dismissedSyncError) {
+    showSyncErrorBanner(syncState.errorDetail || syncState.message);
+  } else if (syncState.status === 'saved' || syncState.status === 'signed_out') {
+    hideSyncErrorBanner();
+  }
+
+  // Respaldo view status & buttons
+  const accStatus = $('account-status-text');
+  const engStatus = $('storage-engines-status');
+  const btnResSignIn = $('btn-respaldo-signin');
+  const btnResSignOut = $('btn-respaldo-signout');
+  const btnForceSync = $('btn-force-sync');
+
+  if (accStatus) {
+    if (user?.authorized) {
+      accStatus.innerHTML = `<strong>Cuenta conectada:</strong> ${escapeHTML(user.email)} (Propietario verificado ✓)`;
+    } else if (user) {
+      accStatus.innerHTML = `<strong>Cuenta no autorizada:</strong> ${escapeHTML(user.email)}. Usá <strong>${escapeHTML(AUTHORIZED_OWNER_EMAIL)}</strong>.`;
+    } else {
+      accStatus.innerHTML = `<strong>Sesión no iniciada.</strong> Iniciá sesión con <strong>${escapeHTML(AUTHORIZED_OWNER_EMAIL)}</strong> para guardar y sincronizar en Firestore.`;
+    }
+  }
+
+  if (btnResSignIn) btnResSignIn.hidden = Boolean(user?.authorized);
+  if (btnResSignOut) btnResSignOut.hidden = !user;
+  if (btnForceSync) btnForceSync.hidden = !user?.authorized;
+
+  if (engStatus) {
+    const fsLabel = storageStatus.firestore ? 'Firestore ✓' : 'Firestore ✗';
+    const lsLabel = storageStatus.localStorage ? 'localStorage ✓' : 'localStorage ✗';
+    const idbLabel = storageStatus.indexedDB ? 'IndexedDB ✓' : 'IndexedDB ✗';
+    const lastTime = formatSyncTime(syncState.lastSyncedAt);
+    engStatus.innerHTML = `<strong>Motores:</strong> ${fsLabel} · ${lsLabel} · ${idbLabel} · <strong>${state.trips.length}</strong> viajes verificados · Última sincronización: ${escapeHTML(lastTime)}.`;
   }
 }
 
 function render() {
-  $('demo-banner').hidden = !TripStore.isDemoActive() || state.trips.length === 0;
+  renderSyncAndAuthUI();
   renderSummary();
   renderAllTrips();
-  renderStorageStatus();
 }
 
 function downloadFile(filename, content, mimeType) {
@@ -517,6 +702,41 @@ function downloadFile(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
+async function triggerSignInFlow({ switchAccount = false } = {}) {
+  try {
+    if (switchAccount && state.user) {
+      await TripStore.signOut();
+    }
+    await TripStore.signIn();
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      state.showOpenInBrowserLink = true;
+      renderSyncAndAuthUI();
+    }
+    const msg =
+      code === 'auth/popup-blocked'
+        ? 'El navegador bloqueó la ventana emergente de Google. Permití popups o tocá "Abrir en navegador para iniciar sesión".'
+        : code === 'auth/popup-closed-by-user'
+          ? 'Inicio de sesión cancelado antes de completarse.'
+          : err?.message || 'No se pudo iniciar sesión con Google.';
+    showSyncErrorBanner(msg);
+    showToast(msg);
+  }
+}
+
+async function ensureSignedInOwnerForMutation() {
+  if (state.user?.authorized) return true;
+  await triggerSignInFlow({ switchAccount: Boolean(state.user && !state.user.authorized) });
+  const latest = TripStore.getCurrentUser();
+  return Boolean(latest?.authorized);
+}
+
 function bindEvents() {
   // Navigation
   document.querySelectorAll('[data-nav]').forEach((btn) => {
@@ -524,6 +744,82 @@ function bindEvents() {
       const target = btn.getAttribute('data-nav');
       switchView(target, { resetForm: target === 'nuevo' });
     });
+  });
+
+  ['sync-status-badge', 'desktop-sync-status-badge'].forEach((id) => {
+    $(id)?.addEventListener('click', () => {
+      if (!state.user) {
+        void triggerSignInFlow();
+      } else {
+        switchView('respaldo');
+      }
+    });
+  });
+
+  $('btn-banner-signin')?.addEventListener('click', () => {
+    void triggerSignInFlow();
+  });
+
+  $('btn-banner-switch-account')?.addEventListener('click', () => {
+    void triggerSignInFlow({ switchAccount: true });
+  });
+
+  $('btn-sidebar-auth')?.addEventListener('click', async () => {
+    if (state.user?.authorized) {
+      await TripStore.signOut();
+      showToast('Sesión cerrada');
+    } else {
+      await triggerSignInFlow({ switchAccount: Boolean(state.user) });
+    }
+  });
+
+  $('btn-respaldo-signin')?.addEventListener('click', () => {
+    void triggerSignInFlow({ switchAccount: Boolean(state.user && !state.user.authorized) });
+  });
+
+  $('btn-respaldo-signout')?.addEventListener('click', async () => {
+    await TripStore.signOut();
+    showToast('Sesión cerrada');
+  });
+
+  $('btn-force-sync')?.addEventListener('click', async () => {
+    try {
+      await TripStore.forceSyncFromCloud();
+      showToast('Datos sincronizados y verificados desde Firestore');
+    } catch (err) {
+      showSyncErrorBanner(err?.message || 'No se pudo sincronizar con Firestore.');
+    }
+  });
+
+  $('btn-retry-sync')?.addEventListener('click', async () => {
+    if (!state.user?.authorized) {
+      await triggerSignInFlow();
+      return;
+    }
+    try {
+      await TripStore.forceSyncFromCloud();
+      hideSyncErrorBanner();
+      showToast('Sincronización restablecida');
+    } catch (err) {
+      showSyncErrorBanner(err?.message || 'Sigue habiendo un error al conectar con Firestore.');
+    }
+  });
+
+  $('btn-close-sync-error')?.addEventListener('click', () => {
+    state.dismissedSyncError = true;
+    hideSyncErrorBanner();
+  });
+
+  $('btn-migrate-legacy-trips')?.addEventListener('click', async () => {
+    try {
+      const res = await TripStore.migrateLegacyLocalTrips();
+      showSuccessBanner(
+        `Migración verificada en Firestore: ${res.addedCount} viajes subidos (${res.duplicateCount} duplicados omitidos).`,
+      );
+      showToast('Viajes locales migrados a la nube');
+    } catch (err) {
+      showSyncErrorBanner(err?.message || 'No se pudieron migrar los viajes locales.');
+    }
   });
 
   $('btn-viajes-new').addEventListener('click', () => switchView('nuevo', { resetForm: true }));
@@ -592,20 +888,29 @@ function bindEvents() {
   $('btn-estado-pendiente').addEventListener('click', () => setFormEstado('pendiente'));
 
   // Live calculation inputs & clear validation error on edit
-  ['field-fecha', 'field-destino', 'field-ingreso', 'field-combustible', 'field-peajes', 'field-choferes-gasto', 'field-otros-gastos']
-    .forEach((id) => {
-      $(id).addEventListener('input', () => {
-        $(id).classList.remove('is-invalid');
-        updateLiveCalculation();
-      });
+  [
+    'field-fecha',
+    'field-destino',
+    'field-ingreso',
+    'field-combustible',
+    'field-peajes',
+    'field-choferes-gasto',
+    'field-otros-gastos',
+  ].forEach((id) => {
+    $(id).addEventListener('input', () => {
+      $(id).classList.remove('is-invalid');
+      updateLiveCalculation();
     });
+  });
 
   $('btn-close-success')?.addEventListener('click', () => {
     $('save-success-banner').hidden = true;
   });
 
   async function handleSaveTrip() {
+    if (state.isSaving) return;
     clearFormErrors();
+    $('save-success-banner').hidden = true;
 
     const fecha = $('field-fecha').value.trim();
     const destino = $('field-destino').value.trim();
@@ -653,48 +958,82 @@ function bindEvents() {
       return;
     }
 
+    // Require verified owner sign-in before attempting cloud persistence
+    const authorized = await ensureSignedInOwnerForMutation();
+    if (!authorized) {
+      showFormError(
+        `No se guardó el viaje: debés iniciar sesión con la cuenta autorizada (${AUTHORIZED_OWNER_EMAIL}).`,
+      );
+      return;
+    }
+
+    // Assign a stable idempotent ID once so retries never duplicate the trip
+    let stableId = $('field-id').value.trim();
+    if (!stableId) {
+      stableId = generateTripId();
+      $('field-id').value = stableId;
+    }
+
     const tripPayload = {
-      id: $('field-id').value || undefined,
+      id: stableId,
       fecha,
       tipo: $('field-tipo').value,
       estadoCobro: $('field-estado').value,
       destino,
-      cliente: $('field-cliente').value,
-      chofer: $('field-chofer').value,
-      patente: $('field-patente').value,
-      interno: $('field-interno').value,
+      cliente: $('field-cliente').value.trim(),
+      chofer: $('field-chofer').value.trim(),
+      patente: $('field-patente').value.trim(),
+      interno: $('field-interno').value.trim(),
       ingreso,
       gastos: { combustible, peajes, choferes, otros },
-      notas: $('field-notas').value,
+      notas: $('field-notas').value.trim(),
     };
 
     const isEdit = Boolean(state.editingTripId);
     const fin = computeTripFinancials(tripPayload);
+    const submitBtn = $('btn-submit-trip');
+    const prevBtnText = submitBtn.textContent;
+
+    state.isSaving = true;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Guardando y verificando...';
 
     try {
-      state.trips = await TripStore.upsert(tripPayload);
-    } catch {
-      const normalized = normalizeTrip(tripPayload);
-      const idx = state.trips.findIndex((t) => t.id === normalized.id);
-      if (idx >= 0) state.trips[idx] = normalized;
-      else state.trips.unshift(normalized);
+      const result = await TripStore.upsert(tripPayload);
+      if (!result?.verification?.firestore) {
+        throw new Error('No se pudo verificar el guardado en Firebase Firestore.');
+      }
+
+      state.trips = result.trips;
+      state.editingTripId = null;
+
+      const [yStr, mStr] = fecha.split('-');
+      state.selectedYear = Number(yStr);
+      state.selectedMonth = Number(mStr) - 1;
+      state.showAllMonths = false;
+
+      const confirmMsg = isEdit
+        ? `Servicio actualizado y verificado en la nube: "${destino}" (Ganancia neta: ${formatARS(fin.gananciaNeta)}).`
+        : `Servicio guardado y verificado en la nube: "${destino}" (Ganancia neta: ${formatARS(fin.gananciaNeta)}).`;
+
+      showSuccessBanner(confirmMsg);
+      showToast(isEdit ? 'Servicio actualizado y verificado ✓' : 'Servicio guardado y verificado ✓');
+      switchView('resumen');
+    } catch (err) {
+      // NEVER confirm or fake-save when persistence verification fails!
+      const msg = err?.message || 'No se pudo confirmar el guardado del servicio en Firestore.';
+      showFormError(`No se confirmó el guardado: ${msg}`);
+      showSyncErrorBanner(msg);
+    } finally {
+      state.isSaving = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = prevBtnText;
     }
-
-    const [yStr, mStr] = fecha.split('-');
-    state.selectedYear = Number(yStr);
-    state.selectedMonth = Number(mStr) - 1;
-    state.showAllMonths = false;
-
-    const confirmMsg = isEdit
-      ? `Servicio actualizado: "${destino}" (Ganancia neta: ${formatARS(fin.gananciaNeta)}).`
-      : `Servicio guardado correctamente: "${destino}" (Ganancia neta: ${formatARS(fin.gananciaNeta)}).`;
-
-    showSuccessBanner(confirmMsg);
-    showToast(isEdit ? 'Servicio actualizado correctamente' : 'Servicio guardado correctamente');
-    switchView('resumen');
   }
 
-  $('btn-submit-trip').addEventListener('click', () => { void handleSaveTrip(); });
+  $('btn-submit-trip').addEventListener('click', () => {
+    void handleSaveTrip();
+  });
   $('trip-form').addEventListener('submit', (e) => {
     e.preventDefault();
     void handleSaveTrip();
@@ -726,8 +1065,14 @@ function bindEvents() {
     if (fn) void fn();
   });
 
-  // Delegated click for trip cards, quick collect/edit/delete buttons, and empty state CTA
+  // Delegated click for trip cards, quick collect/edit/delete buttons, and empty state CTAs
   document.addEventListener('click', async (e) => {
+    const emptySignIn = e.target.closest('[data-empty-signin]');
+    if (emptySignIn) {
+      await triggerSignInFlow({ switchAccount: Boolean(state.user && !state.user.authorized) });
+      return;
+    }
+
     const emptyNew = e.target.closest('[data-empty-new]');
     if (emptyNew) {
       switchView('nuevo', { resetForm: true });
@@ -738,10 +1083,23 @@ function bindEvents() {
     if (quickCollect) {
       e.stopPropagation();
       const id = quickCollect.getAttribute('data-quick-collect');
-      const { trips } = await TripStore.togglePaymentStatus(id);
-      state.trips = trips;
-      render();
-      showToast('Servicio marcado como cobrado');
+      quickCollect.disabled = true;
+      quickCollect.textContent = 'Guardando...';
+      try {
+        const res = await TripStore.togglePaymentStatus(id);
+        if (!res?.verification?.firestore) {
+          throw new Error('No se pudo verificar el cambio de estado en Firestore.');
+        }
+        state.trips = res.trips;
+        render();
+        showToast('Servicio marcado como cobrado y verificado ✓');
+      } catch (err) {
+        quickCollect.disabled = false;
+        quickCollect.textContent = 'Marcar cobrado';
+        const msg = err?.message || 'No se pudo guardar el estado de cobro.';
+        showSyncErrorBanner(msg);
+        showToast(msg);
+      }
       return;
     }
 
@@ -762,12 +1120,19 @@ function bindEvents() {
       if (!trip) return;
       askConfirm(
         'Eliminar servicio',
-        `¿Seguro que querés eliminar "${trip.destino}"? Esta acción no se puede deshacer.`,
+        `¿Seguro que querés eliminar "${trip.destino}" de la nube? Esta acción no se puede deshacer.`,
         'Eliminar',
         async () => {
-          state.trips = await TripStore.remove(trip.id);
-          render();
-          showToast('Servicio eliminado');
+          try {
+            const res = await TripStore.remove(trip.id);
+            state.trips = res.trips;
+            render();
+            showToast('Servicio eliminado y verificado ✓');
+          } catch (err) {
+            const msg = err?.message || 'No se pudo eliminar el servicio en Firestore.';
+            showSyncErrorBanner(msg);
+            showToast(msg);
+          }
         },
       );
       return;
@@ -779,6 +1144,17 @@ function bindEvents() {
     }
   });
 
+  // Keyboard support for opening trip detail cards
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest?.('[data-trip-id]');
+      if (card && e.target === card) {
+        e.preventDefault();
+        openTripDetail(card.getAttribute('data-trip-id'));
+      }
+    }
+  });
+
   // Detail modal actions
   $('btn-close-detail').addEventListener('click', closeTripDetail);
   $('trip-detail-modal').addEventListener('click', (e) => {
@@ -787,12 +1163,32 @@ function bindEvents() {
 
   $('btn-detail-toggle-estado').addEventListener('click', async () => {
     if (!state.detailTripId) return;
-    const { trips, updated } = await TripStore.togglePaymentStatus(state.detailTripId);
-    state.trips = trips;
-    render();
-    if (updated) {
-      openTripDetail(updated.id);
-      showToast(updated.estadoCobro === 'cobrado' ? 'Marcado como cobrado' : 'Marcado como pendiente');
+    const toggleBtn = $('btn-detail-toggle-estado');
+    const prevLabel = toggleBtn.textContent;
+    toggleBtn.disabled = true;
+    toggleBtn.textContent = 'Guardando y verificando...';
+
+    try {
+      const res = await TripStore.togglePaymentStatus(state.detailTripId);
+      if (!res?.verification?.firestore) {
+        throw new Error('No se pudo verificar el estado de cobro en Firestore.');
+      }
+      state.trips = res.trips;
+      render();
+      if (res.updated) {
+        openTripDetail(res.updated.id);
+        showToast(
+          res.updated.estadoCobro === 'cobrado'
+            ? 'Marcado como cobrado y verificado ✓'
+            : 'Marcado como pendiente y verificado ✓',
+        );
+      }
+    } catch (err) {
+      toggleBtn.disabled = false;
+      toggleBtn.textContent = prevLabel;
+      const msg = err?.message || 'No se pudo actualizar el estado en Firestore.';
+      showSyncErrorBanner(msg);
+      showToast(msg);
     }
   });
 
@@ -808,18 +1204,25 @@ function bindEvents() {
     if (!trip) return;
     askConfirm(
       'Eliminar servicio',
-      `¿Seguro que querés eliminar "${trip.destino}"? Esta acción no se puede deshacer.`,
+      `¿Seguro que querés eliminar "${trip.destino}" de la nube? Esta acción no se puede deshacer.`,
       'Eliminar',
       async () => {
-        state.trips = await TripStore.remove(trip.id);
-        closeTripDetail();
-        render();
-        showToast('Servicio eliminado');
+        try {
+          const res = await TripStore.remove(trip.id);
+          state.trips = res.trips;
+          closeTripDetail();
+          render();
+          showToast('Servicio eliminado y verificado ✓');
+        } catch (err) {
+          const msg = err?.message || 'No se pudo eliminar el servicio en Firestore.';
+          showSyncErrorBanner(msg);
+          showToast(msg);
+        }
       },
     );
   });
 
-  // Backup & Demo controls
+  // Backup & Export controls
   $('btn-export-csv').addEventListener('click', () => {
     const csv = buildTripsCSV(state.trips);
     downloadFile(`micros-bm-viajes-${getTodayISO()}.csv`, csv, 'text/csv;charset=utf-8;');
@@ -827,41 +1230,71 @@ function bindEvents() {
   });
 
   $('btn-export-json').addEventListener('click', () => {
-    const payload = JSON.stringify({
-      app: 'Micros B&M Viajes',
-      exportedAt: new Date().toISOString(),
-      currency: 'ARS',
-      trips: state.trips,
-    }, null, 2);
+    const payload = JSON.stringify(
+      {
+        app: 'Micros B&M Viajes',
+        exportedAt: new Date().toISOString(),
+        currency: 'ARS',
+        trips: state.trips,
+      },
+      null,
+      2,
+    );
     downloadFile(`respaldo-bm-viajes-${getTodayISO()}.json`, payload, 'application/json');
-    showToast('Copia de seguridad descargada');
+    showToast('Copia de seguridad JSON descargada');
   });
+
+  async function restoreFromJsonString(text) {
+    $('save-success-banner').hidden = true;
+    const authorized = await ensureSignedInOwnerForMutation();
+    if (!authorized) {
+      throw new Error(
+        `Debés iniciar sesión con ${AUTHORIZED_OWNER_EMAIL} para restaurar respaldos en Firestore.`,
+      );
+    }
+    const parsed = parseBackupJSON(text);
+    const res = await TripStore.importBackupTrips(parsed);
+    state.trips = res.trips;
+    render();
+
+    const parts = [];
+    if (res.addedCount > 0) parts.push(`${res.addedCount} nuevos`);
+    if (res.updatedCount > 0) parts.push(`${res.updatedCount} actualizados`);
+    if (res.duplicateCount > 0) parts.push(`${res.duplicateCount} duplicados omitidos`);
+    if (res.skippedDemoCount > 0) parts.push(`${res.skippedDemoCount} de prueba excluidos`);
+
+    const summaryText = parts.length > 0 ? parts.join(', ') : 'sin cambios nuevos';
+    showSuccessBanner(`Respaldo restaurado y verificado en Firestore (${summaryText}).`);
+    showToast(`Respaldo verificado (${summaryText})`);
+    switchView('resumen');
+  }
 
   $('input-import-json').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
-      const restored = parseBackupJSON(text);
-      state.trips = await TripStore.saveAll(restored, { keepDemoFlag: false });
-      render();
-      showSuccessBanner(`Respaldo restaurado correctamente: ${state.trips.length} servicios recuperados.`);
-      showToast(`Se restauraron ${state.trips.length} servicios`);
-      switchView('resumen');
+      await restoreFromJsonString(text);
     } catch (err) {
-      showToast(err?.message || 'No se pudo leer el archivo JSON');
+      const msg = err?.message || 'No se pudo restaurar el archivo JSON';
+      showSyncErrorBanner(msg);
+      showToast(msg);
     } finally {
       e.target.value = '';
     }
   });
 
   $('btn-copy-json-text')?.addEventListener('click', async () => {
-    const payload = JSON.stringify({
-      app: 'Micros B&M Viajes',
-      exportedAt: new Date().toISOString(),
-      currency: 'ARS',
-      trips: state.trips,
-    }, null, 2);
+    const payload = JSON.stringify(
+      {
+        app: 'Micros B&M Viajes',
+        exportedAt: new Date().toISOString(),
+        currency: 'ARS',
+        trips: state.trips,
+      },
+      null,
+      2,
+    );
     $('input-import-json-text').value = payload;
     try {
       await navigator.clipboard.writeText(payload);
@@ -879,50 +1312,35 @@ function bindEvents() {
       return;
     }
     try {
-      const restored = parseBackupJSON(text);
-      state.trips = await TripStore.saveAll(restored, { keepDemoFlag: false });
+      await restoreFromJsonString(text);
       $('input-import-json-text').value = '';
-      render();
-      showSuccessBanner(`Respaldo restaurado correctamente: ${state.trips.length} servicios recuperados.`);
-      showToast(`Se restauraron ${state.trips.length} servicios`);
-      switchView('resumen');
     } catch (err) {
-      showToast(err?.message || 'El texto JSON no es válido');
+      const msg = err?.message || 'El texto JSON no es válido';
+      showSyncErrorBanner(msg);
+      showToast(msg);
     }
   });
 
-  $('btn-load-demo').addEventListener('click', () => {
+  $('btn-clear-all-data').addEventListener('click', () => {
     askConfirm(
-      'Cargar viajes de ejemplo',
-      'Esto reemplazará los servicios actuales por los 4 viajes de ejemplo. ¿Querés continuar?',
-      'Cargar ejemplos',
+      'Borrar todos los viajes de la nube',
+      'Esto eliminará permanentemente todos los viajes reales guardados en tu cuenta de Firestore. ¿Querés continuar?',
+      'Borrar todo',
       async () => {
-        state.trips = await TripStore.loadDemo();
-        const today = new Date();
-        state.selectedYear = today.getFullYear();
-        state.selectedMonth = today.getMonth();
-        state.showAllMonths = false;
-        render();
-        showToast('Viajes de ejemplo cargados');
+        try {
+          const res = await TripStore.clearAll();
+          state.trips = res.trips;
+          render();
+          showToast('Viajes eliminados y verificados en Firestore');
+        } catch (err) {
+          const msg = err?.message || 'No se pudieron borrar los viajes en Firestore.';
+          showSyncErrorBanner(msg);
+          showToast(msg);
+        }
       },
     );
   });
 
-  const handleClearAll = () => {
-    askConfirm(
-      'Empezar en cero',
-      '¿Querés borrar todos los viajes guardados localmente para empezar en limpio?',
-      'Borrar todo',
-      async () => {
-        state.trips = await TripStore.clearAll();
-        render();
-        showToast('Datos locales limpiados');
-      },
-    );
-  };
-
-  $('btn-clear-all-data').addEventListener('click', handleClearAll);
-  $('btn-clear-demo-inline').addEventListener('click', handleClearAll);
   // PWA: registro de Service Worker y botón de instalación en Android
   let deferredInstallPrompt = null;
   const installBtn = $('btn-install-pwa');
@@ -955,19 +1373,39 @@ function bindEvents() {
 }
 
 function registerServiceWorker() {
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       // Ignora si el visor embebido no soporta Service Workers
     });
   }
 }
 
+function applyStoreSnapshot(snapshot) {
+  state.user = snapshot.user;
+  state.trips = snapshot.trips;
+  state.legacyLocalTrips = snapshot.legacyLocalTrips;
+  state.syncState = snapshot.syncState;
+  state.storageStatus = snapshot.storageStatus;
+  if (snapshot.syncState.status !== 'error') {
+    state.dismissedSyncError = false;
+  }
+  render();
+}
+
 async function init() {
   openFormForNew();
   bindEvents();
   registerServiceWorker();
-  state.trips = await TripStore.init();
-  render();
+
+  TripStore.subscribe((snapshot) => {
+    applyStoreSnapshot(snapshot);
+  });
+
+  const initialSnapshot = await TripStore.init();
+  applyStoreSnapshot(initialSnapshot);
 }
 
 void init();

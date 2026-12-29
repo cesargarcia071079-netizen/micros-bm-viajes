@@ -33,10 +33,10 @@
           <p class="brand-subtitle">Administración · ARS</p>
         </div>
       </div>
-      <div class="topbar-badge" id="sync-status-badge" title="Almacenamiento actual">
-        <span class="topbar-badge-dot"></span>
-        <span>Modo local</span>
-      </div>
+      <button type="button" class="topbar-badge sync-badge" id="sync-status-badge" title="Estado de sincronización con Firebase" aria-live="polite">
+        <span class="topbar-badge-dot sync-dot-syncing"></span>
+        <span>Conectando...</span>
+      </button>
     </header>
 
     <!-- Desktop Sidebar -->
@@ -77,20 +77,52 @@
       </div>
 
       <div class="sidebar-footer">
-        <div>Moneda: <strong>Pesos Argentinos (ARS)</strong></div>
-        <div style="margin-top:4px;">Persistencia local y respaldo JSON/CSV</div>
+        <button type="button" class="topbar-badge sync-badge sidebar-sync-badge" id="desktop-sync-status-badge" title="Estado de sincronización con Firebase" aria-live="polite">
+          <span class="topbar-badge-dot sync-dot-syncing"></span>
+          <span>Conectando...</span>
+        </button>
+        <div class="sidebar-account" id="sidebar-account-info">
+          <div class="sidebar-account-email" id="sidebar-account-email">Sin sesión iniciada</div>
+          <button type="button" class="sidebar-auth-btn" id="btn-sidebar-auth">Iniciar sesión</button>
+        </div>
+        <div style="margin-top:8px;">Moneda: <strong>Pesos Argentinos (ARS)</strong></div>
+        <div style="margin-top:3px;">Nube Firestore + respaldo JSON/CSV</div>
       </div>
     </aside>
 
     <!-- Main Workspace -->
     <main class="main-content">
-      <div id="demo-banner" class="demo-banner" hidden>
-        <span>Mostrando viajes de ejemplo para que pruebes el sistema.</span>
-        <div class="demo-banner-actions">
-          <button type="button" class="btn-link-inline" id="btn-clear-demo-inline">Empezar en cero</button>
+      <!-- Auth / Owner Sign-In Banner -->
+      <div id="auth-banner" class="auth-banner" role="region" aria-label="Cuenta de propietario" hidden>
+        <div class="auth-banner-copy">
+          <strong id="auth-banner-title">Iniciá sesión para sincronizar tus viajes</strong>
+          <p id="auth-banner-text">Usá tu cuenta de Google propietaria para guardar en la nube y recuperar tus viajes desde cualquier dispositivo o navegador.</p>
+        </div>
+        <div class="auth-banner-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-banner-signin">Iniciar sesión con Google</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-switch-account" hidden>Cambiar cuenta</button>
+          <a class="btn btn-secondary btn-sm" id="auth-open-browser-link" href="./" target="_blank" rel="noopener noreferrer" hidden>Abrir en navegador para iniciar sesión</a>
         </div>
       </div>
 
+      <!-- Legacy Local Migration Banner (only if non-demo real local trips exist) -->
+      <div id="legacy-migration-banner" class="demo-banner" role="status" hidden>
+        <span id="legacy-migration-text">Se encontraron viajes locales reales anteriores sin migrar a la nube.</span>
+        <div class="demo-banner-actions">
+          <button type="button" class="btn-link-inline" id="btn-migrate-legacy-trips">Migrar a Firestore</button>
+        </div>
+      </div>
+
+      <!-- Sync / Persistence Error Banner -->
+      <div id="sync-error-banner" class="form-alert form-alert-error sync-alert-row" role="alert" hidden>
+        <span id="sync-error-text"></span>
+        <div class="demo-banner-actions">
+          <button type="button" class="btn-link-inline btn-link-danger" id="btn-retry-sync">Reintentar</button>
+          <button type="button" class="btn-link-inline btn-link-danger" id="btn-close-sync-error" aria-label="Cerrar error">Cerrar</button>
+        </div>
+      </div>
+
+      <!-- Verified Save Confirmation Banner -->
       <div id="save-success-banner" class="form-alert form-alert-success" role="status" hidden>
         <span id="save-success-text"></span>
         <button type="button" class="btn-link-inline" id="btn-close-success" aria-label="Cerrar aviso">Cerrar</button>
@@ -277,7 +309,7 @@
                 <span>Chofer</span>
                 <span class="field-optional">Opcional</span>
               </label>
-              <input type="text" id="field-chofer" class="input" placeholder="Nombre del chofer" autocomplete="off" />
+              <input type="text" id="field-chofer" class="input" maxlength="120" placeholder="Nombre del chofer" autocomplete="off" />
             </div>
           </div>
 
@@ -286,7 +318,7 @@
               <span>Destino o recorrido</span>
               <span class="field-required">* Obligatorio</span>
             </label>
-            <input type="text" id="field-destino" class="input" placeholder="Ej. Excursión a Tigre / Traslado Ezeiza" required autocomplete="off" />
+            <input type="text" id="field-destino" class="input" maxlength="200" placeholder="Ej. Excursión a Tigre / Traslado Ezeiza" required autocomplete="off" />
           </div>
 
           <div class="field">
@@ -294,7 +326,7 @@
               <span>Cliente o grupo</span>
               <span class="field-optional">Opcional</span>
             </label>
-            <input type="text" id="field-cliente" class="input" placeholder="Ej. Escuela San Martín / Empresa Sur" autocomplete="off" />
+            <input type="text" id="field-cliente" class="input" maxlength="200" placeholder="Ej. Escuela San Martín / Empresa Sur" autocomplete="off" />
           </div>
 
           <div class="form-row-2">
@@ -303,14 +335,14 @@
                 <span>Patente</span>
                 <span class="field-optional">Opcional</span>
               </label>
-              <input type="text" id="field-patente" class="input" placeholder="Ej. AF 482 KL" style="text-transform:uppercase;" autocomplete="off" />
+              <input type="text" id="field-patente" class="input" maxlength="32" placeholder="Ej. AF 482 KL" style="text-transform:uppercase;" autocomplete="off" />
             </div>
             <div class="field">
               <label class="field-label" for="field-interno">
                 <span>Interno</span>
                 <span class="field-optional">Opcional</span>
               </label>
-              <input type="text" id="field-interno" class="input" placeholder="Ej. Int. 14" autocomplete="off" />
+              <input type="text" id="field-interno" class="input" maxlength="32" placeholder="Ej. Int. 14" autocomplete="off" />
             </div>
           </div>
 
@@ -368,7 +400,7 @@
               <span>Notas / detalle de otros gastos</span>
               <span class="field-optional">Opcional</span>
             </label>
-            <textarea id="field-notas" class="textarea" placeholder="Ej. Estacionamiento en terminal, viáticos, lavado..."></textarea>
+            <textarea id="field-notas" class="textarea" maxlength="2000" placeholder="Ej. Estacionamiento en terminal, viáticos, lavado..."></textarea>
           </div>
 
           <!-- Live Calculation Box -->
@@ -400,16 +432,34 @@
         <div class="section-header">
           <div>
             <h2 class="page-title" id="heading-respaldo">Respaldo y datos</h2>
-            <p class="section-subtitle">Persistencia local y copia de seguridad</p>
+            <p class="section-subtitle">Sincronización en Firebase Firestore y copia de seguridad</p>
           </div>
         </div>
 
         <div class="card">
-          <h3 class="section-title">Estado del almacenamiento</h3>
+          <h3 class="section-title">Cuenta propietaria y sincronización</h3>
           <div class="info-callout" style="margin-top:10px;">
-            <p id="storage-engines-status" style="margin:0 0 8px;"><strong>Verificando almacenamiento local...</strong></p>
-            <p style="margin:0;">Tus cambios se guardan automáticamente en el dispositivo (<strong>localStorage</strong> e <strong>IndexedDB</strong>) y se conservan al cerrar la aplicación. Además podés descargar en cualquier momento tu copia de seguridad <strong>.json</strong> o planilla <strong>.csv</strong>.</p>
+            <p id="account-status-text" style="margin:0 0 8px;"><strong>Verificando sesión...</strong></p>
+            <p id="storage-engines-status" style="margin:0 0 8px;"><strong>Verificando almacenamiento...</strong></p>
+            <p style="margin:0;">Tus viajes reales se guardan y verifican en <strong>Firebase Firestore</strong> asociados a tu cuenta de Google. <strong>localStorage</strong> e <strong>IndexedDB</strong> funcionan únicamente como caché auxiliar en el dispositivo.</p>
           </div>
+
+          <div class="backup-actions-grid">
+            <button type="button" class="btn btn-primary" id="btn-respaldo-signin">
+              Iniciar sesión con Google
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-force-sync" hidden>
+              Sincronizar ahora desde la nube
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-respaldo-signout" hidden>
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+
+        <div class="card stack-gap">
+          <h3 class="section-title">Exportación y restauración</h3>
+          <p class="section-subtitle" style="margin-top:4px;">Descargá planillas CSV/Excel o copias JSON en cualquier momento. Al restaurar un JSON, los viajes se fusionan sin duplicarse y se excluyen automáticamente los viajes de demostración.</p>
 
           <div class="backup-actions-grid">
             <button type="button" class="btn btn-success" id="btn-install-pwa" hidden>
@@ -425,9 +475,6 @@
               Restaurar archivo (.json)
               <input type="file" id="input-import-json" accept="application/json,.json" hidden />
             </label>
-            <button type="button" class="btn btn-secondary" id="btn-load-demo">
-              Cargar viajes de ejemplo
-            </button>
           </div>
 
           <details style="margin-top:14px;">
@@ -443,9 +490,17 @@
         </div>
 
         <div class="card stack-gap">
-          <h3 class="section-title">Limpieza de datos locales</h3>
-          <p class="section-subtitle" style="margin-bottom:12px;">Si probaste el sistema con datos de ejemplo y querés empezar a cargar los viajes reales de Micros B&amp;M Viajes.</p>
-          <button type="button" class="btn btn-danger-outline" id="btn-clear-all-data">Borrar todos los viajes locales</button>
+          <h3 class="section-title">Respaldo separado de viajes de prueba</h3>
+          <p class="section-subtitle" style="margin:6px 0 12px;">Los 4 viajes originales de demostración se conservan intactos como archivo de respaldo de solo lectura y nunca se cargan automáticamente ni se mezclan con tus viajes reales.</p>
+          <a class="btn btn-secondary" id="btn-download-demo-backup" href="./backups/viajes-demo-originales.json" download="viajes-demo-originales.json">
+            Descargar respaldo de viajes de demostración (.json)
+          </a>
+        </div>
+
+        <div class="card stack-gap">
+          <h3 class="section-title">Limpieza de datos</h3>
+          <p class="section-subtitle" style="margin-bottom:12px;">Elimina todos los viajes reales guardados en tu cuenta de Firestore. Te recomendamos descargar antes una copia de seguridad <strong>.json</strong>.</p>
+          <button type="button" class="btn btn-danger-outline" id="btn-clear-all-data">Borrar todos los viajes de la nube</button>
         </div>
       </section>
     </main>
